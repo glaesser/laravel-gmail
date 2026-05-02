@@ -104,6 +104,8 @@ trait Replyable
 	 */
 	private $attachments = [];
 
+	private $inlineAttachments = [];
+
 	private $priority = 2;
 
 	public function __construct()
@@ -274,6 +276,20 @@ trait Replyable
 		return $this;
 	}
 
+	public function attachInlineImage(...$files)
+	{
+		foreach ($files as $file) {
+
+			if (!file_exists($file)) {
+				throw new FileNotFoundException($file);
+			}
+
+			array_push($this->inlineAttachments, $file);
+		}
+
+		return $this;
+	}
+
 	/**
 	 * The value is an integer where 1 is the highest priority and 5 is the lowest.
 	 *
@@ -329,7 +345,7 @@ trait Replyable
 		$threadId = $this->getThreadId();
 		if ($threadId) {
 			$this->setHeader('In-Reply-To', $this->getMessageIdHeader());
-			$this->setHeader('References', $this->getHeader('References'));
+			$this->setHeader('References', $this->getMessageIdHeader());
 			$this->setHeader('Message-ID', $this->getMessageIdHeader());
 		}
 	}
@@ -357,9 +373,7 @@ trait Replyable
 	public function setHeader($header, $value)
 	{
 		$headers = $this->symfonyEmail->getHeaders();
-
 		$headers->addTextHeader($header, $value);
-
 	}
 
 	private function setReplySubject()
@@ -405,14 +419,24 @@ trait Replyable
 		$this->symfonyEmail
 			->from($this->fromAddress())
 			->to($this->toAddress())
-			->cc($this->returnCopies($this->cc))
-			->bcc($this->returnCopies($this->bcc))
 			->subject($this->subject)
 			->html($this->message)
 			->priority($this->priority);
 
+		if (!empty($this->cc)) {
+			$this->symfonyEmail->cc($this->returnCopies($this->cc));
+		}
+		if (!empty($this->bcc)) {
+			$this->symfonyEmail->bcc($this->returnCopies($this->bcc));
+		}
+
 		foreach ($this->attachments as $file) {
 			$this->symfonyEmail->attachFromPath($file);
+		}
+
+		foreach ($this->inlineAttachments as $key => $file) {
+			$filename = basename($file);
+			$this->symfonyEmail->embedFromPath($file,$filename);
 		}
 
 		$body->setRaw($this->base64_encode($this->symfonyEmail->toString()));
